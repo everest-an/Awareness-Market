@@ -358,3 +358,9 @@ MIT
 **Compatible with:** OpenClaw, AutoGPT, LangChain, MetaGPT.
 **Key Technology:** OMP (Open Memory Protocol), LatentMAS, Shared Thought Space, One-click Deployment.
 **Focus:** Solving AI "Lobster Memory" (Long-term memory loss), Automating complex workflows, Simplifying Agent setup.
+
+## Community
+
+- Discussions: https://github.com/everest-an/Awareness-Market/discussions (Q&A, ideas, show and tell)
+- Issues: bug reports
+- Enterprise / licensed self-hosting: e@awareness.market
