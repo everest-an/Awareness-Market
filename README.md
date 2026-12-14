@@ -1,5 +1,8 @@
 # Awareness Local
 
+[![Awareness MCP connector](https://glama.ai/mcp/connectors/market.awareness/awareness/badges/score.svg)](https://glama.ai/mcp/connectors/market.awareness/awareness)
+[![everest-an/Awareness-Market MCP server](https://glama.ai/mcp/servers/everest-an/Awareness-Market/badges/score.svg)](https://glama.ai/mcp/servers/everest-an/Awareness-Market)
+
 <p align="center">
   <strong>Languages:</strong> English | <a href="./README.zh-CN.md">简体中文</a>
 </p>
