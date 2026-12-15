@@ -352,7 +352,14 @@ If Awareness Local saves you from re-explaining your codebase to your AI agent, 
 
 ## License
 
-MIT
+The local client in this repository (CLI, MCP server, local daemon) is released under the **MIT License** — see [LICENSE](./LICENSE).
+
+### Scope, hosted service & commercial use
+
+- **MIT covers this repository only** — the local, single-user client.
+- The **hosted service** at [awareness.market](https://awareness.market) (multi-tenant cloud, team collaboration, audit trails, billing, managed AI Database Box provisioning) and the **Enterprise Edition** (SSO, RBAC, audit export, deletion certificates, offline license keys) are separate proprietary offerings. Their source code is not in this repository and is **not** licensed under MIT. Use of the hosted service is governed by the [Terms of Service](https://awareness.market/legal/terms).
+- **No resale of the hosted service.** You may not resell, white-label, or offer a competing hosted/managed service using the Awareness hosted service, the Awareness name, or the Awareness trademarks without a written commercial agreement. Enterprise self-hosting requires a valid commercial license key. Contact **e@awareness.market** for licensing.
+- The MIT license grants no rights to the **Awareness** name, logo, or other brand assets to imply endorsement or affiliation.
 
 ---
 

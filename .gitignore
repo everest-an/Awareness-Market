@@ -1,0 +1,34 @@
+# Dependencies & build output
+node_modules/
+dist/
+build/
+coverage/
+
+# Test / mutation artifacts
+.stryker-tmp/
+.mutation-report/
+reports/mutation/
+test-results/
+playwright-report/
+blob-report/
+
+# Local runtime state (Awareness daemon)
+.awareness/.first-run-done
+.awareness/daemon.log
+.awareness/daemon.pid
+.awareness/index.db
+.awareness/index.db-shm
+.awareness/index.db-wal
+.awareness/perception-cache.json
+.awareness/scan-config.json
+.awareness/scan-state.json
+.awareness/telemetry-queue.json
+.awareness/stop-hook-state.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/*
+!.vscode/extensions.json

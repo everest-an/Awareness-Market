@@ -122,4 +122,11 @@ npx @awareness.market/setup
 
 ## 许可证
 
-MIT
+本仓库内的本地客户端（CLI、MCP server、本地 daemon）采用 **MIT 许可证** —— 见 [LICENSE](./LICENSE)。
+
+### 范围、托管服务与商业使用
+
+- **MIT 仅覆盖本仓库**：本地、单用户客户端。
+- **托管服务**（[awareness.market](https://awareness.market)：多租户云、团队协作、审计链、计费、AI Database Box 自动开通）与 **企业版**（SSO、RBAC、审计导出、删除证明、离线 License Key）为独立闭源产品，源码不在本仓库，**不适用 MIT 许可**。托管服务使用受[服务条款](https://awareness.market/legal/terms)约束。
+- **禁止转售托管服务**：未经书面商业协议，不得转售、贴牌或以 Awareness 名义/商标提供同类托管或代管服务；企业自托管需要有效的商业 License Key。授权请联系 **e@awareness.market**。
+- MIT 许可不授予 **Awareness** 名称、Logo 等品牌资产的使用权，不得用于暗示背书或关联。
