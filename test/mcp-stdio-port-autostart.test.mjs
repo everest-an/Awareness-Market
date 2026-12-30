@@ -95,23 +95,37 @@ test('mcp stdio auto-start honours --port (real daemon on custom port)', async (
     });
   };
 
-  t.after(() => {
+  t.after(async () => {
     try { child.stdin.end(); } catch { /* noop */ }
     try { child.kill('SIGKILL'); } catch { /* noop */ }
+    // Give the detached supervisor a beat to persist supervisor.json; stop is
+    // the clean path. Then sweep pids from state files because the daemon can
+    // become healthy (and the tool call return) before the supervisor finishes
+    // writing its state — in that race `stop` only sees daemon.pid and leaves
+    // the supervisor orphaned.
+    await new Promise((resolve) => setTimeout(resolve, 250));
     try {
       spawnSync(process.execPath, [CLI, 'stop', '--project', workspace, '--port', String(port)], {
         env, encoding: 'utf8', timeout: 20_000, windowsHide: true,
       });
     } catch { /* best-effort */ }
+    const killPid = (pid) => {
+      if (!Number.isInteger(pid) || pid <= 0) return;
+      try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+    };
     try {
-      const pidFile = path.join(workspace, '.awareness', 'daemon.pid');
-      if (fs.existsSync(pidFile)) {
-        const pid = parseInt(fs.readFileSync(pidFile, 'utf8').trim(), 10);
-        if (Number.isInteger(pid) && pid > 0) {
-          try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
-        }
+      const supFile = path.join(workspace, '.awareness', 'supervisor.json');
+      if (fs.existsSync(supFile)) {
+        const sup = JSON.parse(fs.readFileSync(supFile, 'utf8'));
+        killPid(sup?.childPid);
+        killPid(sup?.pid);
       }
     } catch { /* best-effort */ }
+    try {
+      const pidFile = path.join(workspace, '.awareness', 'daemon.pid');
+      if (fs.existsSync(pidFile)) killPid(parseInt(fs.readFileSync(pidFile, 'utf8').trim(), 10));
+    } catch { /* best-effort */ }
+    await new Promise((resolve) => setTimeout(resolve, 150));
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* best-effort */ }
   });
 
