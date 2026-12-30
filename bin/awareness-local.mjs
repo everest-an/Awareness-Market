@@ -436,7 +436,8 @@ async function cmdStart(flags) {
 
       // Auto-open dashboard only on the very first daemon start across all projects.
       // Use a global flag in ~/.awareness so new workspaces don't keep re-opening the browser.
-      const globalAwarenessDir = path.join(os.homedir(), '.awareness');
+      const awarenessHome = process.env.AWARENESS_HOME || os.homedir();
+      const globalAwarenessDir = path.join(awarenessHome, '.awareness');
       const firstRunFlag = path.join(globalAwarenessDir, '.dashboard-opened');
       if (!fs.existsSync(firstRunFlag)) {
         try {

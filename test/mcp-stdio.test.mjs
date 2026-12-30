@@ -6,10 +6,16 @@ import path from 'node:path';
 
 import { buildDaemonStartArgs, ensureDaemon } from '../src/mcp-stdio.mjs';
 
-test('mcp stdio auto-start forwards explicit projectDir to awareness-local start', () => {
+test('mcp stdio auto-start forwards explicit projectDir and port to awareness-local start', () => {
+  const projectDir = path.join(os.tmpdir(), 'awareness-project');
+  const { args } = buildDaemonStartArgs(projectDir, 37851);
+  assert.deepEqual(args.slice(1), ['start', '--project', path.resolve(projectDir), '--port', '37851']);
+});
+
+test('mcp stdio auto-start defaults to port 37800', () => {
   const projectDir = path.join(os.tmpdir(), 'awareness-project');
   const { args } = buildDaemonStartArgs(projectDir);
-  assert.deepEqual(args.slice(1), ['start', '--project', path.resolve(projectDir)]);
+  assert.deepEqual(args.slice(1), ['start', '--project', path.resolve(projectDir), '--port', '37800']);
 });
 
 test('mcp stdio auto-start rejects home directory as workspace root', () => {

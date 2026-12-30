@@ -2,9 +2,11 @@
   "mcpServers": {
     "awareness-memory": {
       "type": "stdio",
-      "command": "node",
+      "command": "npx",
       "args": [
-        "/Users/everestan/Awareness/sdks/local/src/mcp-stdio.mjs"
+        "-y",
+        "@awareness.market/local",
+        "mcp"
       ]
     }
   }

@@ -171,12 +171,14 @@ function wait(ms) {
  * Ensure the daemon is running. If not, spawn it and poll /healthz for up
  * to 15 seconds.
  */
-export function buildDaemonStartArgs(projectDir) {
+export function buildDaemonStartArgs(projectDir, port = 37800) {
   const safeProjectDir = assertSafeWorkspaceRoot(projectDir || process.cwd(), 'stdio workspace');
   const binPath = join(__dirname, '..', 'bin', 'awareness-local.mjs');
+  const numericPort = Number(port);
+  const safePort = Number.isInteger(numericPort) && numericPort > 0 && numericPort < 65536 ? numericPort : 37800;
   return {
     binPath,
-    args: [binPath, 'start', '--project', safeProjectDir],
+    args: [binPath, 'start', '--project', safeProjectDir, '--port', String(safePort)],
   };
 }
 
@@ -255,7 +257,7 @@ export async function ensureDaemon(port, projectDir) {
     if (lockAcquired) {
       // We hold the lock — proceed to spawn the daemon
       log('Daemon not reachable — starting...');
-      const { args } = buildDaemonStartArgs(safeProjectDir);
+      const { args } = buildDaemonStartArgs(safeProjectDir, port);
       const child = spawn(process.execPath, args, {
         stdio: 'ignore',
         detached: true,
