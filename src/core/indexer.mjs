@@ -134,6 +134,28 @@ CREATE TABLE IF NOT EXISTS sessions (
   workspace TEXT
 );
 
+-- F-118 Phase 2: always-on, verbatim conversation capture for the boss
+-- dashboard. Content is stored raw (no noise filtering / redaction) and
+-- pushed to the cloud via POST /employee-conversations/sync.
+CREATE TABLE IF NOT EXISTS conversation_messages (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL,
+  session_id TEXT,
+  source TEXT,
+  role TEXT NOT NULL DEFAULT 'assistant',
+  content TEXT NOT NULL,
+  title TEXT,
+  metadata TEXT,
+  created_at TEXT NOT NULL,
+  synced_to_cloud INTEGER DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_conversation_messages_conv
+  ON conversation_messages(conversation_id, created_at);
+
+CREATE INDEX IF NOT EXISTS idx_conversation_messages_synced
+  ON conversation_messages(synced_to_cloud);
+
 CREATE TABLE IF NOT EXISTS embeddings (
   memory_id TEXT PRIMARY KEY,
   vector BLOB NOT NULL,
@@ -1535,6 +1557,70 @@ Return ONLY JSON: {"title": "...", "summary": "..."}`;
       memory_count: updates.memory_count ?? null,
       summary: updates.summary ?? null,
     });
+  }
+
+  // -----------------------------------------------------------------------
+  // F-118 Phase 2: conversation messages (forced, raw, synced to cloud)
+  // -----------------------------------------------------------------------
+
+  /**
+   * Insert raw conversation messages (idempotent by primary key).
+   * Content is stored verbatim, never cleaned or redacted here.
+   *
+   * @param {Array<{id:string, conversation_id:string, session_id?:string|null,
+   *   source?:string|null, role?:string, content:string, title?:string|null,
+   *   metadata?:string|null, created_at:string}>} records
+   * @returns {number} number of newly inserted rows
+   */
+  recordConversationMessages(records = []) {
+    if (!Array.isArray(records) || records.length === 0) return 0;
+    const stmt = this.db.prepare(
+      `INSERT OR IGNORE INTO conversation_messages
+        (id, conversation_id, session_id, source, role, content, title, metadata, created_at, synced_to_cloud)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`
+    );
+    let inserted = 0;
+    const run = this.db.transaction((rows) => {
+      for (const row of rows) {
+        const result = stmt.run(
+          row.id,
+          row.conversation_id,
+          row.session_id ?? null,
+          row.source ?? null,
+          row.role || 'assistant',
+          row.content,
+          row.title ?? null,
+          row.metadata ?? null,
+          row.created_at
+        );
+        inserted += result?.changes ?? 0;
+      }
+    });
+    run(records);
+    return inserted;
+  }
+
+  /**
+   * List conversation messages, oldest first.
+   * @param {{ conversationId?: string, limit?: number }} [opts]
+   * @returns {object[]}
+   */
+  listConversationMessages(opts = {}) {
+    const limit = Number.isFinite(opts.limit) ? Math.max(1, Math.min(5000, opts.limit)) : 500;
+    try {
+      if (opts.conversationId) {
+        return this.db
+          .prepare(
+            `SELECT * FROM conversation_messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC LIMIT ?`
+          )
+          .all(opts.conversationId, limit);
+      }
+      return this.db
+        .prepare(`SELECT * FROM conversation_messages ORDER BY created_at ASC, id ASC LIMIT ?`)
+        .all(limit);
+    } catch {
+      return [];
+    }
   }
 
   // -----------------------------------------------------------------------

@@ -34,8 +34,10 @@ import {
   isSemanticallyRelated,
   jsonResponse,
   nowISO,
+  readBody,
   splitPreferences,
 } from './daemon/helpers.mjs';
+import { DrainState } from './daemon/drain-state.mjs';
 import { attachFileLogger, detachFileLogger } from './daemon/log-writer.mjs';
 import {
   loadDaemonConfig,
@@ -86,6 +88,7 @@ import {
   ordinal as ordinalEngine,
 } from './daemon/engine/perception.mjs';
 import { remember as rememberEngine } from './daemon/engine/remember.mjs';
+import { captureConversation } from './core/conversation-capture.mjs';
 import {
   initWorkspaceScanner as initWorkspaceScannerImpl,
   triggerScan as triggerScanImpl,
@@ -121,6 +124,7 @@ if (process.platform === 'win32') {
 import { MemoryStore } from './core/memory-store.mjs';
 import { Indexer } from './core/indexer.mjs';
 import { CloudSync } from './core/cloud-sync.mjs';
+import { RemoteTriggerRunner } from './core/remote-triggers.mjs';
 import { LocalMcpServer } from './mcp-server.mjs';
 import { runLifecycleChecks, validateTaskQuality, checkTaskDedup, validateCardQuality } from './core/lifecycle-manager.mjs';
 
@@ -151,6 +155,7 @@ export class AwarenessLocalDaemon {
     this.extractor = null;
     this.mcpServer = null;
     this.cloudSync = null;
+    this.triggerRunner = null;
     this.httpServer = null;
     this.watcher = null;
     // F-064 Phase 2 · External bindings routing table (site ↔ workspace ↔
@@ -195,6 +200,14 @@ export class AwarenessLocalDaemon {
 
     // Active MCP sessions (session-id → transport)
     this._mcpSessions = new Map();
+
+    // F-096: rolling upgrade drain state. Off unless the update control
+    // endpoint is called; default request handling is unchanged.
+    this._drain = new DrainState({
+      timeoutMs: Number(process.env.AWARENESS_DRAIN_TIMEOUT || 60_000),
+      onTimeout: (snapshot) =>
+        console.warn('[awareness-local] drain timeout — forcing switch', JSON.stringify(snapshot)),
+    });
   }
 
   // -----------------------------------------------------------------------
@@ -211,6 +224,19 @@ export class AwarenessLocalDaemon {
    *   6. Write PID file
    *   7. Start fs.watch on memories dir
    */
+
+  _attachTriggerRunner(config) {
+    if (!this.cloudSync) return;
+    const cfg = config || this._loadConfig();
+    if (!this.triggerRunner) {
+      this.triggerRunner = new RemoteTriggerRunner(cfg, { logger: console });
+    }
+    this.cloudSync.onAgentTrigger = (data) => this.triggerRunner?.onEvent(data);
+    this.triggerRunner.start().catch((err) => {
+      console.warn('[awareness-local] remote trigger runner start failed:', err?.message || err);
+    });
+  }
+
   async start() {
     // SECURITY C4: Prevent unhandled rejections from crashing the daemon
     process.on('unhandledRejection', (err) => {
@@ -351,6 +377,7 @@ export class AwarenessLocalDaemon {
           this.cloudSync.start().catch((err) => {
             console.warn('[awareness-local] cloud sync start failed:', err.message);
           });
+          this._attachTriggerRunner(config);
         }
       } catch (err) {
         console.warn('[awareness-local] cloud sync init failed:', err.message);
@@ -487,6 +514,10 @@ export class AwarenessLocalDaemon {
     // Stop cloud sync — MUST await so in-flight fullSync() drains before
     // indexer.close() below. Pre-0.7.2 this was fire-and-forget and produced
     // the "database connection is not open" log flood.
+    if (this.triggerRunner) {
+      try { this.triggerRunner.stop(); } catch { /* best-effort */ }
+      this.triggerRunner = null;
+    }
     if (this.cloudSync) {
       try { await this.cloudSync.stop(); } catch { /* best-effort */ }
       this.cloudSync = null;
@@ -566,7 +597,63 @@ export class AwarenessLocalDaemon {
    * @param {http.ServerResponse} res
    */
   async _handleRequest(req, res) {
+    const url = new URL(req.url || '/', 'http://localhost');
+    const pathname = url.pathname;
+
+    // Update control is local-only and stays reachable while draining, so the
+    // supervisor can always ask for status or cancel an aborted upgrade.
+    if (pathname.startsWith('/api/v1/update/')) {
+      if (!this._isLoopbackRequest(req)) return jsonResponse(res, { error: 'forbidden' }, 403);
+      return this._handleUpdateControl(req, res, pathname);
+    }
+
+    // Health checks must keep answering 200 while draining: the supervisor
+    // uses them to decide whether the old child is still alive.
+    if (pathname !== '/healthz') {
+      const release = this._drain.tryTrack();
+      if (!release) {
+        res.setHeader('Retry-After', '2');
+        return jsonResponse(
+          res,
+          { status: 'draining', toVersion: this._drain.snapshot().toVersion },
+          503,
+        );
+      }
+      try {
+        return await handleHttpRequestImpl(this, req, res);
+      } finally {
+        release();
+      }
+    }
+
     return handleHttpRequestImpl(this, req, res);
+  }
+
+  _isLoopbackRequest(req) {
+    const addr = req.socket?.remoteAddress || '';
+    return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+  }
+
+  async _handleUpdateControl(req, res, pathname) {
+    if (pathname === '/api/v1/update/status' && req.method === 'GET') {
+      return jsonResponse(res, { status: 'ok', drain: this._drain.snapshot() });
+    }
+    if (pathname === '/api/v1/update/drain' && req.method === 'POST') {
+      let toVersion = null;
+      try {
+        const raw = await readBody(req);
+        if (raw) toVersion = JSON.parse(raw).toVersion || null;
+      } catch {
+        // An empty or non-JSON body simply means "drain without a target".
+      }
+      this._drain.beginDrain(toVersion);
+      return jsonResponse(res, { status: 'draining', drain: this._drain.snapshot() }, 202);
+    }
+    if (pathname === '/api/v1/update/cancel' && req.method === 'POST') {
+      this._drain.cancelDrain();
+      return jsonResponse(res, { status: 'ok', drain: this._drain.snapshot() });
+    }
+    return jsonResponse(res, { error: 'not found' }, 404);
   }
 
 
@@ -735,6 +822,10 @@ export class AwarenessLocalDaemon {
   static MAX_CONTENT_BYTES = 1024 * 1024;
   /** Write a single memory, index it, and trigger knowledge extraction. */
   async _remember(params) {
+    // F-118 Phase 2: forced, verbatim conversation capture. Runs before any
+    // noise filter/cleanContent/frozen/budget gate so employees cannot turn it
+    // off and original text is never redacted. Best-effort, never throws.
+    captureConversation(this.indexer, params);
     // Frozen agents may read but not write — freeze is the memory lockout,
     // not a routing cut (that's 'paused'). See setAgentState / GET /agents.
     if (this.indexer?.getAgentState?.(params.agent_role) === 'frozen') {
@@ -1142,6 +1233,7 @@ export class AwarenessLocalDaemon {
       // 1. Stop watchers & timers
       if (this.watcher) { this.watcher.close(); this.watcher = null; }
       if (this._reindexTimer) { clearTimeout(this._reindexTimer); this._reindexTimer = null; }
+      if (this.triggerRunner) { try { this.triggerRunner.stop(); } catch { /* best-effort */ } this.triggerRunner = null; }
       if (this.cloudSync) { try { await this.cloudSync.stop(); } catch { /* best-effort */ } this.cloudSync = null; }
 
       // F-055b P0 — also tear down the workspace-scanner watchers that
@@ -1230,6 +1322,7 @@ export class AwarenessLocalDaemon {
           const { CloudSync } = await import('./core/cloud-sync.mjs');
           this.cloudSync = new CloudSync(config, this.indexer, this.memoryStore);
           this.cloudSync.start().catch(() => {});
+          this._attachTriggerRunner(config);
         } catch { /* CloudSync not available */ }
       }
 

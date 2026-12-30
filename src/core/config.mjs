@@ -68,6 +68,10 @@ const DEFAULT_CONFIG = Object.freeze({
   device: {
     id: '',   // filled by generateDeviceId()
     name: '', // filled by hostname
+    hypercode_path: '',
+    hypercode_version: '',
+    capabilities: [],
+    heartbeat_interval_sec: 30,
   },
   agent: {
     default_role: 'builder_agent',
@@ -111,6 +115,18 @@ const DEFAULT_CONFIG = Object.freeze({
     rpc_url: 'https://ethereum-sepolia-rpc.publicnode.com',
     registry_address: '0xDdf21937ba80b5fF973610877A0955b320C91241',
     controller_address: '',
+  },
+  // F-114: server-to-machine reverse triggers. Disabled by default. `command`
+  // is an argv array (never a shell string) executed when Awareness queues a
+  // trigger for this device. Placeholders: {prompt} {title} {trigger_id}
+  // {trigger_type} {device_id} {memory_id} {payload_json}.
+  triggers: {
+    enabled: false,
+    poll_interval_sec: 10,
+    command: [],
+    cwd: '',
+    timeout_sec: 600,
+    max_output_chars: 20000,
   },
 });
 

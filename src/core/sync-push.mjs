@@ -499,3 +499,110 @@ export async function pushDocumentsToCloud(ctx) {
 
   return { synced, skipped, errors };
 }
+
+// ---------------------------------------------------------------------------
+// Push conversations (F-118 Phase 2)
+// ---------------------------------------------------------------------------
+
+const CONVERSATION_BATCH_SIZE = 500;
+
+function parseMetadata(raw) {
+  if (!raw) return {};
+  if (typeof raw === 'object') return raw;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Push raw conversation messages to POST /employee-conversations/sync.
+ *
+ * Groups unsynced rows by conversation_id, sends original content verbatim
+ * (no redaction), and marks rows synced only after the cloud accepts them.
+ * Failures leave rows unsynced for the next fullSync retry.
+ *
+ * @param {object} ctx - same context as pushMemoriesToCloud
+ * @returns {Promise<{ synced: number, conversations: number, errors: number }>}
+ */
+export async function pushConversationsToCloud(ctx) {
+  const { indexer, deviceId, httpPost, recordSyncEvent } = ctx;
+
+  let synced = 0;
+  let conversationCount = 0;
+  let errors = 0;
+  let pendingCount = 0;
+
+  try {
+    const db = indexer?.db;
+    if (!db) return { synced: 0, conversations: 0, errors: 0 };
+    const unsynced = db
+      .prepare(
+        `SELECT * FROM conversation_messages
+         WHERE synced_to_cloud = 0
+         ORDER BY created_at ASC, id ASC
+         LIMIT ?`
+      )
+      .all(CONVERSATION_BATCH_SIZE);
+
+    if (!unsynced || !unsynced.length) {
+      return { synced: 0, conversations: 0, errors: 0 };
+    }
+    pendingCount = unsynced.length;
+
+    const groups = new Map();
+    for (const row of unsynced) {
+      const convId = row.conversation_id || 'conv_local_default';
+      if (!groups.has(convId)) {
+        const meta = parseMetadata(row.metadata);
+        groups.set(convId, {
+          conversation_id: convId,
+          source: row.source || 'unknown',
+          title: row.title || meta.title || '',
+          metadata: meta,
+          messages: [],
+        });
+      }
+      const group = groups.get(convId);
+      group.messages.push({
+        id: row.id,
+        role: row.role || 'assistant',
+        content: row.content,
+        created_at: row.created_at,
+        metadata: parseMetadata(row.metadata),
+      });
+    }
+
+    const conversations = Array.from(groups.values());
+    const result = await httpPost('/employee-conversations/sync', {
+      device_id: deviceId,
+      conversations,
+    });
+
+    if (result && !result.error) {
+      const markStmt = db.prepare(
+        'UPDATE conversation_messages SET synced_to_cloud = 1 WHERE id = ?'
+      );
+      for (const row of unsynced) {
+        markStmt.run(row.id);
+      }
+      synced = unsynced.length;
+      conversationCount = conversations.length;
+      if (synced > 0) {
+        console.log(
+          `${LOG_PREFIX} Pushed ${synced} conversation messages across ${conversationCount} conversations`
+        );
+        recordSyncEvent?.('conversations', { count: synced, direction: 'push' });
+      }
+    } else {
+      errors = unsynced.length;
+    }
+  } catch (err) {
+    console.warn(`${LOG_PREFIX} pushConversationsToCloud failed:`, err.message);
+    errors = Math.max(errors, pendingCount);
+  }
+
+  return { synced, conversations: conversationCount, errors };
+}

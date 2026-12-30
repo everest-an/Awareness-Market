@@ -233,6 +233,111 @@
       "name": "awareness_find_deals",
       "short_desc": "Search the public Open Deal Board (business supply and demand)",
       "long_desc": "Search a PUBLIC board of business supply and demand broadcasts. Use when the user wants to find a counterparty — a supplier, buyer, spare capacity, inventory or partner (e.g. \"who has H100s in Singapore\", \"找液冷机柜托管\").\n\nNOT a memory tool: it neither reads nor writes the user memory, and it needs NO API key, so it works even when Awareness memory is unconfigured.\n\nPARAMS: query (free text, works in Chinese and English), direction (\"supply\" | \"demand\"), category, region, limit (1-50, default 20).\n\nREPORTING RULES — Awareness vouches for no one and issues no badges. Report what publisher.evidence shows (days active, broadcasts published, deals confirmed by both parties, upheld reports) and let the user judge. provenance.anchored means the record is anchored on-chain (ERC-8350): it proves the record existed then and is unaltered — it does NOT mean the contents are true, so never call an anchored listing \"verified\" or \"guaranteed\". Contact details are never returned; link the user to the listing URL.\n\nNo-MCP fallback for other assistants: https://awareness.market/deals.md returns the whole board as ~3 KB of Markdown and accepts the same filters as query params."
+    },
+    {
+      "name": "awareness_run_create",
+      "short_desc": "Create an agent run (objective) that groups tasks and dispatches",
+      "long_desc": "Create an agent run: a named objective that groups tasks and dispatches.\n\nUse a run when one goal needs several agents/steps (e.g. \"review this contract and produce a redline\"). Optionally scope the run to an organization (team collaboration + audit) via org_id and to a memory library via memory_id (every dispatch must use an agent bound to that library). Returns the run id.\n\nPARAMS: objective (required), org_id, memory_id, api_key."
+    },
+    {
+      "name": "awareness_run_list",
+      "short_desc": "List recent agent runs visible to the current user",
+      "long_desc": "List recent agent runs visible to the current user (own + org runs).\n\nPARAMS: limit (default 20), org_id (filter to one organization), api_key."
+    },
+    {
+      "name": "awareness_run_get",
+      "short_desc": "Get one run with its tasks, decisions and status",
+      "long_desc": "Get one run with its tasks, decisions and status.\n\nPARAMS: run_id (required), api_key."
+    },
+    {
+      "name": "awareness_task_create",
+      "short_desc": "Create a task, optionally inside a run or an organization",
+      "long_desc": "Create a task, optionally inside a run or an organization.\n\nbudget_credits must be > 0; org_id requires membership in that organization. deps/parent_id require run_id and must reference tasks in the same run; a task with unsettled dependencies starts as `pending` and auto-opens when they are settled.\n\nPARAMS: title (required), description, budget_credits (default 1), run_id, org_id, deps (list of task ids), parent_id, api_key."
+    },
+    {
+      "name": "awareness_task_run",
+      "short_desc": "Dispatch a task to its bound agent (starts one attempt)",
+      "long_desc": "Dispatch a task to its bound agent (starts one attempt).\n\nThe task must be assigned to a binding first. Returns the task with the current dispatch state.\n\nPARAMS: task_id (required), api_key."
+    },
+    {
+      "name": "awareness_task_decision",
+      "short_desc": "Create a decision gate: the task blocks until a human resolves it",
+      "long_desc": "Create a decision gate: the task blocks until a human resolves it.\n\nUse for high-risk actions (external writes, payments, publishing).\n\nPARAMS: task_id (required), question (required), options (list of choices), api_key."
+    },
+    {
+      "name": "awareness_run_message_send",
+      "short_desc": "Send a message to a Run inbox (visible to org collaborators and agents)",
+      "long_desc": "Send a message to a Run inbox (visible to org collaborators and agents).\n\nmessage_type: status | question | escalation | handoff | decision_gate | heartbeat. Optionally link the message to a task_id or dispatch_id in the same run, and attach structured payload/attachments.\n\nPARAMS: run_id (required), body (required), subject, message_type (default \"status\"), task_id, dispatch_id, recipient, payload, attachments, api_key."
+    },
+    {
+      "name": "awareness_run_messages",
+      "short_desc": "List messages in a Run inbox (oldest first), optionally unread only",
+      "long_desc": "List messages in a Run inbox (oldest first), optionally unread only. Use before/after ISO timestamps for cursor pagination.\n\nPARAMS: run_id (required), unread_only (default false), limit (default 50), before, after, api_key."
+    },
+    {
+      "name": "awareness_run_message_ack",
+      "short_desc": "Acknowledge a Run inbox message as read",
+      "long_desc": "Acknowledge a Run inbox message as read.\n\nPARAMS: run_id (required), message_id (required), api_key."
+    },
+    {
+      "name": "awareness_decision_resolve",
+      "short_desc": "Resolve a decision gate with the chosen resolution",
+      "long_desc": "Resolve a decision gate with the chosen resolution.\n\nPARAMS: decision_id (required), resolution (required), api_key."
+    },
+    {
+      "name": "awareness_workspace_create",
+      "short_desc": "Create an isolated sandbox workspace for a Run or Task",
+      "long_desc": "Create a disposable execution workspace (sandbox computer) for a Run/Task. Use it to run commands, inspect files and produce artifacts that can flow back to the bound memory on accept.\n\nPARAMS: run_id, task_id, name, kind (task|run|persistent), ttl_hours, api_key."
+    },
+    {
+      "name": "awareness_workspace_list",
+      "short_desc": "List accessible agent workspaces, optionally filtered by run or task",
+      "long_desc": "List agent workspaces visible to the current user.\n\nPARAMS: run_id, task_id, api_key."
+    },
+    {
+      "name": "awareness_workspace_get",
+      "short_desc": "Get one workspace with status, artifacts and recent events",
+      "long_desc": "Get one agent workspace including status, indexed artifacts and recent audit events.\n\nPARAMS: workspace_id (required), api_key."
+    },
+    {
+      "name": "awareness_workspace_exec",
+      "short_desc": "Execute a shell command inside a sandbox workspace",
+      "long_desc": "Run a shell command inside an agent workspace and return stdout/stderr/exit code. Timeout is capped at 300 seconds.\n\nPARAMS: workspace_id (required), command (required), cwd, timeout_seconds (default 60), api_key."
+    },
+    {
+      "name": "awareness_workspace_files",
+      "short_desc": "List files in a sandbox workspace",
+      "long_desc": "List files in an agent workspace, optionally under a subdirectory.\n\nPARAMS: workspace_id (required), path, api_key."
+    },
+    {
+      "name": "awareness_workspace_write_file",
+      "short_desc": "Write a file into a sandbox workspace",
+      "long_desc": "Write a file into an agent workspace using utf-8 or base64 encoding.\n\nPARAMS: workspace_id (required), path (required), content (required), encoding (default utf-8), api_key."
+    },
+    {
+      "name": "awareness_workspace_read_file",
+      "short_desc": "Read a file from a sandbox workspace",
+      "long_desc": "Read a text or base64 file from an agent workspace (size-limited).\n\nPARAMS: workspace_id (required), path (required), api_key."
+    },
+    {
+      "name": "awareness_workspace_delete_file",
+      "short_desc": "Delete a file from a sandbox workspace and refresh artifacts",
+      "long_desc": "Delete a file from an agent workspace and refresh its artifact index.\n\nPARAMS: workspace_id (required), path (required), api_key."
+    },
+    {
+      "name": "awareness_trigger_create",
+      "short_desc": "Queue a reverse trigger for a remote computer (HyperCode / local runner)",
+      "long_desc": "Queue a reverse trigger for a remote computer. A local trigger runner on the target machine claims it and executes its configured command (e.g. HyperCode). Use session_id to keep repeated triggers in the same HyperCode conversation, and context to pass structured context (prior summary, task references, URLs) to the receiver. Optionally pass memory_id to wake the machine over the memory SSE stream.\n\nPARAMS: prompt (required), title, target_device_id, memory_id, session_id, context, trigger_type (default hypercode), payload, api_key."
+    },
+    {
+      "name": "awareness_trigger_list",
+      "short_desc": "List reverse triggers and their delivery/execution status",
+      "long_desc": "List recent reverse triggers with status, session_id, context, live progress, result and error. Filter by status, target_device_id or session_id.\n\nPARAMS: status, target_device_id, session_id, limit (default 20), api_key."
+    },
+    {
+      "name": "awareness_trigger_cancel",
+      "short_desc": "Cancel a queued or running reverse trigger",
+      "long_desc": "Cancel a queued, delivered or running reverse trigger.\n\nPARAMS: trigger_id (required), api_key."
     }
   ],
   "mcp_instructions": [

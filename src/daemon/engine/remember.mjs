@@ -117,6 +117,7 @@ export async function remember(daemon, params) {
       daemon.cloudSync.syncToCloud(),
       daemon.cloudSync.syncInsightsToCloud(),
       daemon.cloudSync.syncTasksToCloud(),
+      daemon.cloudSync.syncConversationsToCloud?.(),
     ]).catch((err) => {
       console.warn('[awareness-local] cloud sync after remember failed:', err.message);
     });

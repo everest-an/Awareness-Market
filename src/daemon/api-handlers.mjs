@@ -502,6 +502,11 @@ export async function apiRecordMemory(daemon, req, res) {
     agent_role: body.agent_role || 'external_agent',
     metadata: sanitizeInboundMetadata(body.metadata),
     insights: body.insights || undefined,
+    // F-118 Phase 2 · raw conversation capture (forced, no redaction).
+    conversation_id: typeof body.conversation_id === 'string' ? body.conversation_id : '',
+    messages: Array.isArray(body.messages) ? body.messages : undefined,
+    role: typeof body.role === 'string' ? body.role : undefined,
+    captured_at: typeof body.captured_at === 'string' ? body.captured_at : undefined,
     // Decision A · same-source dedup for bridge writes.
     dedup_same_source: true,
   };
@@ -1430,6 +1435,10 @@ export async function apiCloudConnect(daemon, req, res) {
   fs.writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf-8');
   daemon.config = config;
 
+  if (daemon.triggerRunner) {
+    try { daemon.triggerRunner.stop(); } catch { /* best-effort */ }
+    daemon.triggerRunner = null;
+  }
   if (daemon.cloudSync) {
     try { await daemon.cloudSync.stop(); } catch { /* best-effort */ }
   }
@@ -1440,6 +1449,7 @@ export async function apiCloudConnect(daemon, req, res) {
     daemon.cloudSync.start().catch((err) => {
       console.warn('[awareness-local] cloud sync start failed:', err.message);
     });
+    if (typeof daemon._attachTriggerRunner === 'function') daemon._attachTriggerRunner(config);
   } catch { /* CloudSync not available */ }
 
   return jsonResponse(res, { status: 'ok', cloud_enabled: true });
@@ -1452,6 +1462,10 @@ export async function apiCloudDisconnect(daemon, _req, res) {
   fs.writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf-8');
   daemon.config = config;
 
+  if (daemon.triggerRunner) {
+    try { daemon.triggerRunner.stop(); } catch { /* best-effort */ }
+    daemon.triggerRunner = null;
+  }
   if (daemon.cloudSync) {
     try { await daemon.cloudSync.stop(); } catch { /* best-effort */ }
     daemon.cloudSync = null;

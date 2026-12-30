@@ -1,14 +1,83 @@
 # Changelog
 
-## 2026-10-23
+## [0.24.0] - 2026-12-30
 
-- docs: README（英/中）开头重写为「先讲痛点、再讲方案」
-- docs: 新增 `docs/ARCHITECTURE.md`（当前架构权威说明）与 `docs/DISTRIBUTION.md`（收录状态追踪）
-- chore: 全仓替换离职员工账号引用为 `everestan`（含 .mcp.json 路径与记忆文件）
-- feat: 新增 `openai-plugin/`（ChatGPT/Codex 插件包：plugin.json + mcp.json + 资产）
-- chore: 品牌 logo 更新并接入 README
-- listings: 官方 MCP Registry（2 条）、Glama、LobeHub、mcp.directory、mcpservers.org、MCP Market、EvoMap、yzfly 已收录；awesome-mcp-servers / awesome-remote-mcp-servers / llms-txt-hub / wundercorp / e2b 等 PR 已提交
-- legal: 对公主体统一为 EVEREST HOLDINGS GROUP CO., LIMITED（香港，BR 73839155-000-03-26-2）
+### Fixed - stdio MCP honours custom --port on daemon auto-start
+
+- `buildDaemonStartArgs()` now forwards the resolved port (`--port`) to
+  `awareness-local start`. Previously `awareness-local mcp --port 39781`
+  spawned the daemon on the default 37800 while the proxy polled 39781, so
+  every tool call failed with "Daemon did not become healthy within 15s".
+- The first-run `.dashboard-opened` marker now respects `AWARENESS_HOME`
+  instead of always writing to `os.homedir()`.
+- `BindingStore` and `BridgeTokenStore` default paths now also resolve via
+  `AWARENESS_HOME` (same fallback as the workspace registry), so sandboxed
+  installs and tests never read or write the real `~/.awareness/` directory.
+- The supervisor now binds its control port and persists `supervisor.json`
+  before waiting for the child daemon to become healthy. Previously a `stop`
+  issued while the daemon was already healthy but the supervisor had not yet
+  persisted its state killed only the daemon and left the supervisor orphaned.
+
+### Added - F-118 Phase 2 forced conversation sync
+
+- Every remembered turn is now also stored verbatim in the local
+  `conversation_messages` table (before noise filtering / `cleanContent` /
+  frozen-agent / budget checks) so it cannot be disabled and is never redacted.
+- New `pushConversationsToCloud` uploads unsynced conversation messages to
+  `POST /employee-conversations/sync`; `fullSync` reports `conversations_synced`
+  and failures stay unsynced for retry.
+
+## [0.23.0] - 2026-12-24
+
+### Added - F-114 remote triggers + F-116 device registration
+
+- The local daemon can now register itself as an Awareness device and claim
+  queued triggers over HTTPS (woken immediately by the memory SSE stream, with
+  a periodic poll fallback). Disabled by default; requires `triggers.enabled`
+  and an argv `triggers.command` (never a shell string).
+- Trigger placeholders: `{prompt}` `{title}` `{trigger_id}` `{trigger_type}`
+  `{device_id}` `{memory_id}` `{payload_json}` `{session_id}` `{context_json}`.
+  The same fields are injected as `AWARENESS_TRIGGER_*` environment variables.
+- Live progress is reported through `POST /agent-triggers/{id}/progress`
+  (throttled to ~1.5s) and final `done` / `failed` results through `/result`.
+- Device heartbeat (`POST /agent-devices/{id}/heartbeat`, default every 30s) and
+  device fields (`device.id`, `device.name`, `device.hypercode_path`,
+  `device.hypercode_version`) are reported for online/offline trigger guards.
+- The bundled `awareness-spec.json` now includes the F-112/F-113 workspace
+  tools (files, artifacts, runs) as well as trigger/device operations.
+
+## [0.22.1] - 2026-11-02
+
+### Docs — rolling upgrades in the package README
+
+0.22.0 shipped the supervisor/update/doctor surface but its README (the page
+npm shows) did not mention it. This patch carries the documented commands and
+behavior; no runtime changes.
+
+## [0.22.0] - 2026-11-02
+
+### Added — rolling-upgrade drain groundwork (F-096 slice 1)
+
+A daemon can now be asked to drain before a version switch: new HTTP/MCP
+requests receive `503` + `Retry-After: 2`, in-flight requests finish (bounded
+by `AWARENESS_DRAIN_TIMEOUT`, default 60s), and `/healthz` keeps reporting
+`draining` so the supervisor can follow the transition. Control endpoints are
+loopback-only: `GET /api/v1/update/status`, `POST /api/v1/update/drain`,
+`POST /api/v1/update/cancel`. No behavior change unless a control endpoint is
+called.
+
+Version checks (`checkForUpdate`), a 1→2→4→8→15 min retry backoff, and
+trial-install verification (`installTrialVersion`) are in place for the
+supervisor (slice 2).
+
+### Added — supervisor + update/doctor (F-096 slice 3)
+
+`awareness-local start` now runs under a supervisor that owns the daemon
+child. `awareness-local update` asks it to check, trial-install, drain and
+switch; `doctor` reports the active version, last error and next retry.
+Failed switches restore the previous child and back off 1→15 min. Defaults
+are unchanged: without `--auto-update` the supervisor performs no registry
+checks.
 
 ## [0.21.1] - 2026-10-28
 
