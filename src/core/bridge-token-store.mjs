@@ -30,7 +30,9 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 
-const DEFAULT_TOKENS_FILE = path.join(os.homedir(), '.awareness', 'bridge-tokens.json');
+function defaultTokensFile() {
+  return path.join(process.env.AWARENESS_HOME || os.homedir(), '.awareness', 'bridge-tokens.json');
+}
 
 /** Generate an unguessable token with a readable prefix. */
 export function generateBridgeToken() {
@@ -41,7 +43,7 @@ export class BridgeTokenStore {
   /**
    * @param {string} [filePath] — override on-disk location (tests inject tmp path).
    */
-  constructor(filePath = DEFAULT_TOKENS_FILE) {
+  constructor(filePath = defaultTokensFile()) {
     this.filePath = filePath;
     this._tokens = this._load();
   }

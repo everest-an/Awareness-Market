@@ -18,7 +18,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 
-const DEFAULT_BINDINGS_FILE = path.join(os.homedir(), '.awareness', 'external-bindings.json');
+function defaultBindingsFile() {
+  return path.join(process.env.AWARENESS_HOME || os.homedir(), '.awareness', 'external-bindings.json');
+}
 
 /** Normalise a site string: lowercase, strip scheme/path, keep bare hostname. */
 export function normalizeSite(raw) {
@@ -38,7 +40,7 @@ export class BindingStore {
   /**
    * @param {string} [filePath] — override the on-disk location (tests inject a tmp path).
    */
-  constructor(filePath = DEFAULT_BINDINGS_FILE) {
+  constructor(filePath = defaultBindingsFile()) {
     this.filePath = filePath;
     this._bindings = this._load();
   }
